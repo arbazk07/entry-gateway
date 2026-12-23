@@ -1,0 +1,23 @@
+{
+  "name": "entry-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Turnstile-gated reverse-proxy entry gateway for Cloudflare Workers",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "mock-upstream": "node scripts/mock-upstream.mjs",
+    "mint-cookie": "node scripts/mint-dev-cookie.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "vitest run",
+    "check": "wrangler deploy --dry-run --outdir=.wrangler/dry-run",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "vitest": "^5.0.5",
+    "wrangler": "^4.151.0"
+  }
+}

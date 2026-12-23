@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#09070F">
+<title>Secure Entry</title>
+<link rel="preload" href="/__gw/static/fonts/big-shoulders-display-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/__gw/static/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/__gw/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/__gw/static/gateway.css">
+</head><body>
+
+<!-- LANDING (mirrors the theme's hero screen) -->
+<section class="screen on" id="land" aria-labelledby="land-title">
+ <div class="nav"><div class="logo d">Entry <b>Gateway</b></div><span class="lab">Secure access</span></div>
+ <div class="hero">
+  <div>
+   <div class="lab accent">Quick security check</div>
+   <h1 class="d" id="land-title">Verify.<br><span>Then</span><br><i>enter.</i></h1>
+   <p class="sub">A short, automatic check helps keep automated traffic out. No account, password or registration form is needed.</p>
+   <button class="btn btn-lg" id="start-btn" type="button">Enter →</button>
+   <div class="facts">
+    <div><b class="d">1</b><span class="lab">Quick check</span></div>
+    <div><b class="d">0</b><span class="lab">Accounts</span></div>
+    <div><b class="d">0</b><span class="lab">Forms</span></div>
+   </div>
+  </div>
+  <div class="core" aria-hidden="true"><div class="ring"></div><div class="ring r2"></div>
+   <svg class="gem" id="hero-gem" viewBox="-30 -30 260 260" focusable="false">
+    <polygon points="100,100 190,100 145,178" fill="#6d3fd6" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 145,178 55,178" fill="#8B5CF6" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 55,178 10,100" fill="#A855F7" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 10,100 55,22" fill="#5b34b8" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 55,22 145,22" fill="#7c4de8" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 145,22 190,100" fill="#4b2a9a" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,84 114,100 100,116 86,100" fill="#F4D000"/>
+   </svg>
+  </div>
+ </div>
+ <div class="tiers">
+  <div class="tier"><span class="lab">Step one</span><b class="d">Verify</b></div>
+  <div class="tier"><span class="lab">Step two</span><b class="d">Confirm</b></div>
+  <div class="tier"><span class="lab">Step three</span><b class="d">Enter</b></div>
+ </div>
+</section>
+
+<!-- ENTRY (mirrors the theme's two-column gate card) -->
+<section class="screen" id="entry" aria-labelledby="gate-title">
+ <div class="gate" id="gate" data-state="loading">
+  <div class="gl">
+   <svg class="gem gem-sm" viewBox="-30 -30 260 260" aria-hidden="true" focusable="false">
+    <polygon points="100,100 190,100 145,178" fill="#6d3fd6" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 145,178 55,178" fill="#8B5CF6" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 55,178 10,100" fill="#A855F7" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 10,100 55,22" fill="#5b34b8" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 55,22 145,22" fill="#7c4de8" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,100 145,22 190,100" fill="#4b2a9a" stroke="#09070F" stroke-width="1.5"/>
+    <polygon points="100,84 114,100 100,116 86,100" fill="#F4D000"/>
+   </svg>
+   <div><div class="lab lav">Security check</div><h2 class="d" id="gate-title">Verify to<br>enter.</h2></div>
+  </div>
+  <div class="gr">
+   <div class="lab">Human check</div>
+   <div id="ts-widget" class="ts" data-sitekey="{{TURNSTILE_SITE_KEY}}" data-action="{{TURNSTILE_ACTION}}"></div>
+   <div class="status" id="status" role="status" aria-live="polite">Loading security check…</div>
+   <button class="btn" id="enter-btn" type="button" disabled>Continue →</button>
+   <div class="prog" id="pg"><i></i></div>
+   <noscript><p class="status err">JavaScript is required to complete the security check.</p></noscript>
+   <div class="foot"><p class="lab note">Verification by Cloudflare Turnstile.</p><button class="lab back" id="back-btn" type="button">← Back</button></div>
+  </div>
+ </div>
+</section>
+
+<script src="/__gw/static/gateway.js" defer></script>
+</body></html>

@@ -1,0 +1,106 @@
+// Tests for the review fixes: theme assets, CSP, misconfiguration styling, chunked body cap.
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { readFile } from "node:fs/promises";
+import { call, req, makeEnv, sessionCookie, stubFetch, HTML_HEADERS, GATEWAY } from "./helpers.js";
+
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const FONTS = [
+  "big-shoulders-display-latin-700-normal", "big-shoulders-display-latin-800-normal",
+  "big-shoulders-display-latin-900-normal", "inter-latin-400-normal",
+  "inter-latin-500-normal", "inter-latin-600-normal",
+];
+
+describe("theme fidelity and self-hosted assets", () => {
+  it("landing page uses the theme's structure: hero, big gem, entry gate card", async () => {
+    stubFetch(() => new Response("x"));
+    const html = await (await call(req("/", { headers: HTML_HEADERS }))).text();
+    for (const marker of ['id="land"', 'class="hero"', 'class="core"', 'class="tiers"', 'id="entry"', 'class="gate"', 'class="gl"', 'class="gr"', 'id="ts-widget"', 'id="enter-btn"']) {
+      expect(html).toContain(marker);
+    }
+  });
+
+  it("CSS carries the theme's colour tokens and font families", async () => {
+    const css = await readFile(new URL("../public/__gw/static/gateway.css", import.meta.url), "utf8");
+    for (const token of ["--bg:#09070F", "--pu:#8B5CF6", "--ye:#F4D000", "--lav:#C4B5FD", "Big Shoulders Display", "'Inter'"]) {
+      expect(css).toContain(token);
+    }
+  });
+
+  it.each(FONTS)("serves font %s as font/woff2 with long caching", async (name) => {
+    const res = await call(req(`/__gw/static/fonts/${name}.woff2`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("font/woff2");
+    expect(res.headers.get("cache-control")).toContain("immutable");
+    const buf = new Uint8Array(await res.arrayBuffer());
+    expect(String.fromCharCode(...buf.slice(0, 4))).toBe("wOF2");
+  });
+
+  it("does not expose files outside the allow-list (raw landing template, licences, traversal)", async () => {
+    const { fn } = stubFetch(() => new Response("x"));
+    for (const p of ["/__gw/landing.html", "/__gw/static/fonts/", "/__gw/static/fonts/../landing.html", "/licenses/OFL-Inter.txt"]) {
+      const res = await call(req(p));
+      expect([401, 404]).toContain(res.status);
+    }
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("CSP allows no third-party styles or fonts and the page has no inline styles or scripts", async () => {
+    stubFetch(() => new Response("x"));
+    const res = await call(req("/", { headers: HTML_HEADERS }));
+    const csp = res.headers.get("content-security-policy");
+    expect(csp).toContain("style-src 'self'");
+    expect(csp).toContain("font-src 'self'");
+    expect(csp).not.toMatch(/googleapis|gstatic|unsafe-inline/);
+    const html = await res.text();
+    expect(html).not.toMatch(/\sstyle=/);
+    expect(html).not.toMatch(/<script>(?!\s*<\/script>)/);
+    expect(html).not.toMatch(/\son[a-z]+=/i); // no inline event handlers
+  });
+});
+
+describe("misconfiguration still renders a styled, value-free error page", () => {
+  it("serves the stylesheet even when required settings are missing", async () => {
+    const env = makeEnv({ UPSTREAM_ORIGIN: "" });
+    const css = await call(req("/__gw/static/gateway.css"), env);
+    expect(css.status).toBe(200);
+    const page = await call(req("/", { headers: HTML_HEADERS }), env);
+    expect(page.status).toBe(503);
+    const html = await page.text();
+    expect(html).toContain("/__gw/static/gateway.css");
+    expect(html).not.toContain("UPSTREAM_ORIGIN");
+  });
+  it("static files reject non-GET methods", async () => {
+    const res = await call(req("/__gw/static/gateway.css", { method: "POST", body: "x" }));
+    expect(res.status).toBe(405);
+  });
+});
+
+describe("chunked (no Content-Length) request bodies", () => {
+  const chunked = (bytes) => new ReadableStream({
+    start(c) { c.enqueue(new Uint8Array(bytes)); c.close(); },
+  });
+
+  it("are forwarded intact when under MAX_BODY_BYTES", async () => {
+    let seen = null;
+    stubFetch(async (input) => { seen = await input.text(); return new Response("ok"); });
+    const env = makeEnv({ MAX_BODY_BYTES: "100" });
+    const res = await call(req("/upload", {
+      method: "POST", body: chunked(50), duplex: "half",
+      headers: { cookie: await sessionCookie(), origin: GATEWAY, "content-type": "application/octet-stream" },
+    }), env);
+    expect(res.status).toBe(200);
+    expect(seen.length).toBe(50);
+  });
+
+  it("are cut off when they exceed MAX_BODY_BYTES (generic 502, upstream never sees the full body)", async () => {
+    stubFetch(async (input) => { await input.arrayBuffer(); return new Response("ok"); });
+    const env = makeEnv({ MAX_BODY_BYTES: "100" });
+    const res = await call(req("/upload", {
+      method: "POST", body: chunked(500), duplex: "half",
+      headers: { cookie: await sessionCookie(), origin: GATEWAY, "content-type": "application/octet-stream" },
+    }), env);
+    expect(res.status).toBe(502);
+    expect((await res.text()).toLowerCase()).not.toContain("secret-upstream");
+  });
+});

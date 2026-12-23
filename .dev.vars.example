@@ -1,0 +1,23 @@
+# Copy to .dev.vars for LOCAL development only. .dev.vars is git-ignored.
+# Placeholders below are NOT real credentials.
+
+# Required secrets
+# Use a long random value (at least 32 chars). Generate one in PowerShell:
+#   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+SESSION_SIGNING_KEY=replace-with-a-long-random-value-at-least-32-characters
+TURNSTILE_SECRET_KEY=replace-with-your-turnstile-secret-key
+
+# Public site key (also fine in wrangler.jsonc "vars")
+TURNSTILE_SITE_KEY=replace-with-your-turnstile-site-key
+
+# Local mock upstream. In production this MUST be an https:// origin with no path.
+UPSTREAM_ORIGIN=http://localhost:8788
+# Dev ONLY: permits http:// for localhost/127.0.0.1 upstreams. Never set in production.
+ALLOW_INSECURE_LOCAL_UPSTREAM=true
+
+# Cloudflare publishes documented dummy Turnstile keys for testing (always pass):
+#   site key  1x00000000000000000000AA
+#   secret    1x0000000000000000000000000000000AA
+# Dummy responses do not echo our action/hostname, so disable those checks locally:
+TURNSTILE_EXPECTED_ACTION=
+TURNSTILE_EXPECTED_HOSTNAME=
