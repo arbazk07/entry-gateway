@@ -50,6 +50,29 @@ entry-gateway/
 
 ## 2. How it works (plain English)
 
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant W as Entry Gateway (Worker)
+    participant T as Cloudflare Turnstile
+    participant U as Hidden Upstream
+
+    B->>W: GET / (no valid session cookie)
+    W-->>B: 200 Landing page + strict CSP + self-hosted fonts
+    B->>T: Complete Turnstile challenge
+    T-->>B: Challenge token
+    B->>W: POST /__gw/enter { token, next }
+    Note over W: Optional ENTER_RATE_LIMITER check (429)
+    W->>T: Server-side Siteverify
+    T-->>W: { success: true }
+    W-->>B: 200 + Set-Cookie: __Host-gw_session (HMAC-SHA256)
+    B->>W: Subsequent requests + __Host-gw_session
+    Note over W: Verify HMAC (current or previous key) + strip gateway cookie
+    W->>U: Reverse-proxy request (with UPSTREAM_TIMEOUT_MS abort)
+    U-->>W: Upstream response
+    W-->>B: Rewritten headers/cookies (origin hidden)
+```
+
 1. A visitor opens `https://your-gateway.example/`. The Worker checks for the cookie `__Host-gw_session`.
 2. **No valid cookie** → the Worker returns the landing page (browser navigations) or a `401` JSON error
    (API-style requests). The upstream is **never contacted**.
@@ -229,7 +252,13 @@ mock upstream.
   the page must be reloaded to re-verify. No sliding expiry.
 - **Body limits**: `MAX_BODY_BYTES` is checked against the declared `Content-Length` up front (`413`). Chunked uploads
   without a length are counted while streaming and the upstream request is aborted if they cross the cap (the visitor
-  then sees a generic `502`). Cloudflare's plan limits also apply. Request bodies are streamed, never buffered or logged.
+  receives `413 too_large`). Cloudflare's plan limits also apply. Request bodies are streamed, never buffered or logged.
+- **Upstream timeouts**: `UPSTREAM_TIMEOUT_MS` (default `30000`, range `100`–`120000`) aborts stalled non-WebSocket
+  upstream fetches via `AbortController` and returns `504 gateway_timeout`.
+- **Zero-downtime key rotation**: Set `SESSION_SIGNING_KEY_PREVIOUS` alongside `SESSION_SIGNING_KEY` when rotating
+  secrets so existing cookies remain valid until expiry while new sessions are signed with the current key.
+- **Entry rate limiting**: Bind an optional Cloudflare Workers Rate Limiter as `ENTER_RATE_LIMITER` to enforce `429`
+  limits on `POST /__gw/enter` before Siteverify is called.
 - **Edge caching is disabled** for upstream responses (browser caching still works, as `private`). This costs
   some performance for static assets. Adjust `proxy.js` if you want edge caching for specific public paths.
 - **Upstream headers pass through**, including CSP, except those that reveal the upstream or describe the
@@ -266,14 +295,14 @@ mock upstream.
 ## 8. Planned Improvements
 
 ### P0 — Critical Hardening
-- [ ] Return `413 too_large` instead of `502 upstream_unavailable` when chunked streaming uploads exceed `MAX_BODY_BYTES` (`src/proxy.js`, `src/index.js`) with regression test coverage
-- [ ] Add an `env.production` override block template in `wrangler.jsonc` separating local placeholders from production settings
+- [x] Return `413 too_large` instead of `502 upstream_unavailable` when chunked streaming uploads exceed `MAX_BODY_BYTES` (`src/proxy.js`, `src/index.js`) with regression test coverage
+- [x] Add an `env.production` override block template in `wrangler.jsonc` separating local placeholders from production settings
 
 ### P1 — Reliability & Security
-- [ ] Add configurable `UPSTREAM_TIMEOUT_MS` via `AbortController` (`504 Gateway Timeout` on stalled upstream) in `src/proxy.js`
-- [ ] Support optional Cloudflare Workers Rate Limiting binding on `POST /__gw/enter`
-- [ ] Support zero-downtime `SESSION_SIGNING_KEY` rotation (`SESSION_SIGNING_KEY_PREVIOUS` / versioned `kid`) in `src/session.js`
+- [x] Add configurable `UPSTREAM_TIMEOUT_MS` via `AbortController` (`504 Gateway Timeout` on stalled upstream) in `src/proxy.js`
+- [x] Support optional Cloudflare Workers Rate Limiting binding (`ENTER_RATE_LIMITER`) on `POST /__gw/enter`
+- [x] Support zero-downtime `SESSION_SIGNING_KEY` rotation (`SESSION_SIGNING_KEY_PREVIOUS`) in `src/session.js`
 
 ### P2 — CI/CD & Documentation
-- [ ] Add GitHub Actions CI running `npm test`, `npm run check`, and JSDoc typechecking (`tsc --noEmit --checkJs`)
-- [ ] Add a Mermaid request-flow sequence diagram to this README
+- [x] Add GitHub Actions CI (`.github/workflows/ci.yml`) running `npm test` and `npm run check`
+- [x] Add a Mermaid request-flow sequence diagram to this README
