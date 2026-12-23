@@ -22,19 +22,25 @@ function b64urlDecode(str) {
   }
 }
 
-let keyCache = { secret: null, key: null };
+const keyCache = new Map();
+const MAX_CACHED_KEYS = 4;
+
 async function getKey(secret) {
-  if (keyCache.secret !== secret) {
-    const key = await crypto.subtle.importKey(
+  let key = keyCache.get(secret);
+  if (!key) {
+    key = await crypto.subtle.importKey(
       "raw",
       enc.encode(secret),
       { name: "HMAC", hash: "SHA-256" },
       false,
       ["sign", "verify"],
     );
-    keyCache = { secret, key };
+    if (keyCache.size >= MAX_CACHED_KEYS) {
+      keyCache.delete(keyCache.keys().next().value);
+    }
+    keyCache.set(secret, key);
   }
-  return keyCache.key;
+  return key;
 }
 
 export async function createSessionToken(secret, ttlSeconds, nowMs = Date.now()) {
@@ -45,8 +51,12 @@ export async function createSessionToken(secret, ttlSeconds, nowMs = Date.now())
   return `${payload}.${b64url(sig)}`;
 }
 
-/** Returns true only for a correctly signed, unexpired token. Never throws. */
-export async function verifySessionToken(secret, token, nowMs = Date.now()) {
+/**
+ * Returns true only for a correctly signed, unexpired token. Never throws.
+ * Accepts a single secret string or an array of secrets (e.g. [current, previous])
+ * to support zero-downtime signing key rotation.
+ */
+export async function verifySessionToken(secretOrKeys, token, nowMs = Date.now()) {
   try {
     if (typeof token !== "string" || token.length > 256) return false;
     const parts = token.split(".");
@@ -55,9 +65,19 @@ export async function verifySessionToken(secret, token, nowMs = Date.now()) {
     if (!/^\d{1,12}$/.test(expStr) || !nonce) return false;
     const sig = b64urlDecode(sigStr);
     if (!sig || sig.length !== 32) return false;
-    const payload = `v1.${expStr}.${nonce}`;
-    // crypto.subtle.verify performs a constant-time comparison.
-    const valid = await crypto.subtle.verify("HMAC", await getKey(secret), sig, enc.encode(payload));
+    const payloadBytes = enc.encode(`v1.${expStr}.${nonce}`);
+    const secrets = (Array.isArray(secretOrKeys) ? secretOrKeys : [secretOrKeys]).filter(
+      (s) => typeof s === "string" && s.length > 0,
+    );
+    if (secrets.length === 0) return false;
+    let valid = false;
+    for (const secret of secrets) {
+      // crypto.subtle.verify performs a constant-time comparison.
+      if (await crypto.subtle.verify("HMAC", await getKey(secret), sig, payloadBytes)) {
+        valid = true;
+        break;
+      }
+    }
     if (!valid) return false;
     return Number(expStr) > Math.floor(nowMs / 1000);
   } catch {

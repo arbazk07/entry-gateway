@@ -47,4 +47,13 @@ describe("configuration / fixed-origin enforcement", () => {
     expect(parse({ UPSTREAM_TIMEOUT_MS: "999999" }).ok).toBe(false);
     expect(parse({ UPSTREAM_TIMEOUT_MS: "abc" }).ok).toBe(false);
   });
+  it("supports optional SESSION_SIGNING_KEY_PREVIOUS for zero-downtime rotation", () => {
+    const prev = "previous-signing-key-that-is-also-at-least-32-characters";
+    const ok = parse({ SESSION_SIGNING_KEY_PREVIOUS: prev });
+    expect(ok.ok).toBe(true);
+    expect(ok.config.signingKeys).toHaveLength(2);
+    const bad = parse({ SESSION_SIGNING_KEY_PREVIOUS: "too-short" });
+    expect(bad.ok).toBe(false);
+    expect(JSON.stringify(bad.problems)).not.toContain("too-short");
+  });
 });

@@ -46,6 +46,7 @@ const MESSAGES = {
   forbidden: "Request not allowed.",
   too_large: "The request is too large.",
   uri_too_long: "The request address is too long.",
+  rate_limited: "Too many verification attempts. Please wait a moment and try again.",
   gateway_timeout: "The upstream service took too long to respond. Please try again shortly.",
   upstream_unavailable: "The service is temporarily unavailable. Please try again shortly.",
   not_configured: "The gateway is temporarily unavailable.",

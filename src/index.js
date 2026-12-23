@@ -117,9 +117,16 @@ async function serveStatic(request, env, pathname) {
   });
 }
 
-async function handleEnter(request, url, config) {
+async function handleEnter(request, env, url, config) {
   if (request.method !== "POST") return errorResponse(request, 405, "method_not_allowed", { allow: "POST" });
   if (!sameOrigin(request, url)) return errorResponse(request, 403, "forbidden");
+  if (env.ENTER_RATE_LIMITER && typeof env.ENTER_RATE_LIMITER.limit === "function") {
+    const rateKey = request.headers.get("cf-connecting-ip") || "anonymous";
+    const outcome = await env.ENTER_RATE_LIMITER.limit({ key: rateKey });
+    if (!outcome?.success) {
+      return errorResponse(request, 429, "rate_limited", { "retry-after": "60" });
+    }
+  }
   if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
     return errorResponse(request, 415, "bad_request");
   }
@@ -159,7 +166,7 @@ async function handleEnter(request, url, config) {
 
 async function handleGatewayPath(request, env, url, config) {
   const { pathname } = url;
-  if (pathname === "/__gw/enter") return handleEnter(request, url, config);
+  if (pathname === "/__gw/enter") return handleEnter(request, env, url, config);
   if (pathname === "/__gw/logout") {
     if (request.method !== "POST") return errorResponse(request, 405, "method_not_allowed", { allow: "POST" });
     if (!sameOrigin(request, url)) return errorResponse(request, 403, "forbidden");
@@ -192,7 +199,7 @@ async function handle(request, env) {
     return errorResponse(request, 405, "method_not_allowed", { allow: [...PROXY_METHODS].join(", ") });
   }
 
-  const authorised = await verifySessionToken(config.signingKey, getSessionCookie(request));
+  const authorised = await verifySessionToken(config.signingKeys, getSessionCookie(request));
   if (!authorised) {
     if (isNavigation(request) || (request.method === "GET" && url.pathname === "/")) {
       return serveLanding(request, env, config);

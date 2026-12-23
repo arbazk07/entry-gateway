@@ -28,6 +28,19 @@ describe("session tokens", () => {
     const flipped = t.slice(0, -2) + (t.endsWith("AA") ? "BB" : "AA");
     expect(await verifySessionToken(SIGNING_KEY, flipped)).toBe(false);
   });
+  it("supports zero-downtime key rotation with current + previous keys", async () => {
+    const prevKey = "previous-signing-key-that-is-definitely-longer-than-32-chars";
+    const thirdKey = "unrelated-third-key-that-is-definitely-longer-than-32-chars";
+    const oldToken = await createSessionToken(prevKey, 60);
+    const newToken = await createSessionToken(SIGNING_KEY, 60);
+    const foreignToken = await createSessionToken(thirdKey, 60);
+    const expiredOldToken = await createSessionToken(prevKey, 60, Date.now() - 120_000);
+
+    expect(await verifySessionToken([SIGNING_KEY, prevKey], oldToken)).toBe(true);
+    expect(await verifySessionToken([SIGNING_KEY, prevKey], newToken)).toBe(true);
+    expect(await verifySessionToken([SIGNING_KEY, prevKey], foreignToken)).toBe(false);
+    expect(await verifySessionToken([SIGNING_KEY, prevKey], expiredOldToken)).toBe(false);
+  });
 });
 
 describe("cookie helpers", () => {

@@ -41,6 +41,11 @@ export function parseConfig(env, requestHost) {
   const signingKey = typeof env.SESSION_SIGNING_KEY === "string" ? env.SESSION_SIGNING_KEY : "";
   if (signingKey.length < 32) problems.push("SESSION_SIGNING_KEY(min 32 chars)");
 
+  const previousSigningKey = typeof env.SESSION_SIGNING_KEY_PREVIOUS === "string" ? env.SESSION_SIGNING_KEY_PREVIOUS : "";
+  if (previousSigningKey && previousSigningKey.length < 32) {
+    problems.push("SESSION_SIGNING_KEY_PREVIOUS(min 32 chars)");
+  }
+
   const allowLocalHttp = str(env.ALLOW_INSECURE_LOCAL_UPSTREAM) === "true";
   const upstreamRaw = str(env.UPSTREAM_ORIGIN);
   let upstreamOrigin = null;
@@ -85,6 +90,8 @@ export function parseConfig(env, requestHost) {
       siteKey,
       turnstileSecret: secret,
       signingKey,
+      previousSigningKey,
+      signingKeys: previousSigningKey ? [signingKey, previousSigningKey] : [signingKey],
       upstreamOrigin,
       sessionTtl: ttl,
       maxBodyBytes: maxBody,

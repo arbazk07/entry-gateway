@@ -122,3 +122,36 @@ describe("upstream timeout protection", () => {
     expect(JSON.stringify(body).toLowerCase()).not.toContain("secret-upstream");
   });
 });
+
+describe("key rotation and /__gw/enter rate limiting", () => {
+  it("accepts cookies signed with SESSION_SIGNING_KEY_PREVIOUS during rotation", async () => {
+    const prevKey = "previous-signing-key-that-is-definitely-longer-than-32-chars";
+    stubFetch(() => new Response("upstream-ok"));
+    const env = makeEnv({ SESSION_SIGNING_KEY_PREVIOUS: prevKey });
+    const res = await call(req("/dashboard", {
+      headers: { cookie: await sessionCookie({ key: prevKey }) },
+    }), env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("upstream-ok");
+  });
+
+  it("blocks /__gw/enter with 429 rate_limited before contacting Turnstile when rate limiter triggers", async () => {
+    const { fn } = stubFetch(() => new Response(JSON.stringify({ success: true })));
+    const limiter = { limit: vi.fn(async () => ({ success: false })) };
+    const env = makeEnv({ ENTER_RATE_LIMITER: limiter });
+    const res = await call(req("/__gw/enter", {
+      method: "POST",
+      headers: {
+        origin: GATEWAY,
+        "content-type": "application/json",
+        "cf-connecting-ip": "203.0.113.42",
+      },
+      body: JSON.stringify({ token: "tok", next: "/" }),
+    }), env);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+    expect((await res.json()).error).toBe("rate_limited");
+    expect(limiter.limit).toHaveBeenCalledWith({ key: "203.0.113.42" });
+    expect(fn).not.toHaveBeenCalled();
+  });
+});
