@@ -34,6 +34,13 @@ export class BodyTooLargeError extends ProxyError {
   }
 }
 
+export class UpstreamTimeoutError extends ProxyError {
+  constructor(message = "upstream timeout") {
+    super(message);
+    this.name = "UpstreamTimeoutError";
+  }
+}
+
 /**
  * Enforce the body-size cap on bodies that do not declare a Content-Length (chunked uploads).
  * Declared lengths are already checked in index.js before we get here. The body keeps streaming;
@@ -184,9 +191,23 @@ export function transformResponse(res, config, gatewayUrl, targetUrl) {
 
 export async function proxy(request, config, gatewayUrl, { websocket = false } = {}) {
   const upstreamRequest = buildUpstreamRequest(request, config, gatewayUrl, { websocket });
-  const res = await globalThis.fetch(upstreamRequest, {
-    // Never store personalised, session-gated responses at Cloudflare's edge.
-    cf: { cacheTtlByStatus: { "100-599": -1 } },
-  });
-  return transformResponse(res, config, gatewayUrl, upstreamRequest.url);
+  const timeoutMs = !websocket && Number.isFinite(config.upstreamTimeoutMs) ? config.upstreamTimeoutMs : 0;
+  const controller = timeoutMs > 0 ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(new UpstreamTimeoutError()), timeoutMs) : null;
+  try {
+    const fetchInit = {
+      // Never store personalised, session-gated responses at Cloudflare's edge.
+      cf: { cacheTtlByStatus: { "100-599": -1 } },
+    };
+    if (controller) fetchInit.signal = controller.signal;
+    const res = await globalThis.fetch(upstreamRequest, fetchInit);
+    return transformResponse(res, config, gatewayUrl, upstreamRequest.url);
+  } catch (err) {
+    if (controller?.signal.aborted) {
+      throw new UpstreamTimeoutError();
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

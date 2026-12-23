@@ -60,6 +60,9 @@ export function parseConfig(env, requestHost) {
   const maxBody = parseIntInRange(env.MAX_BODY_BYTES, 10485760, 0, 104857600);
   if (maxBody === null) problems.push("MAX_BODY_BYTES");
 
+  const upstreamTimeoutMs = parseIntInRange(env.UPSTREAM_TIMEOUT_MS, 30000, 100, 120000);
+  if (upstreamTimeoutMs === null) problems.push("UPSTREAM_TIMEOUT_MS(100-120000)");
+
   const expectedAction = str(env.TURNSTILE_EXPECTED_ACTION);
   if (expectedAction && !/^[A-Za-z0-9_-]{1,32}$/.test(expectedAction)) {
     problems.push("TURNSTILE_EXPECTED_ACTION(format)");
@@ -85,6 +88,7 @@ export function parseConfig(env, requestHost) {
       upstreamOrigin,
       sessionTtl: ttl,
       maxBodyBytes: maxBody,
+      upstreamTimeoutMs,
       expectedAction,
       widgetAction: expectedAction || DEFAULT_ACTION,
       expectedHostnames,

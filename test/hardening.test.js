@@ -106,3 +106,19 @@ describe("chunked (no Content-Length) request bodies", () => {
     expect(JSON.stringify(body).toLowerCase()).not.toContain("secret-upstream");
   });
 });
+
+describe("upstream timeout protection", () => {
+  it("returns 504 gateway_timeout when the upstream stalls past UPSTREAM_TIMEOUT_MS", async () => {
+    stubFetch((_input, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal.reason ?? new Error("aborted")));
+    }));
+    const env = makeEnv({ UPSTREAM_TIMEOUT_MS: "100" });
+    const res = await call(req("/slow", {
+      headers: { cookie: await sessionCookie() },
+    }), env);
+    expect(res.status).toBe(504);
+    const body = await res.json();
+    expect(body.error).toBe("gateway_timeout");
+    expect(JSON.stringify(body).toLowerCase()).not.toContain("secret-upstream");
+  });
+});

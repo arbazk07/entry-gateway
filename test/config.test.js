@@ -40,4 +40,11 @@ describe("configuration / fixed-origin enforcement", () => {
     expect(text).not.toContain("secret-host");
     expect(text).not.toContain("short");
   });
+  it("validates UPSTREAM_TIMEOUT_MS bounds and defaults to 30000", () => {
+    expect(parse().config.upstreamTimeoutMs).toBe(30000);
+    expect(parse({ UPSTREAM_TIMEOUT_MS: "5000" }).config.upstreamTimeoutMs).toBe(5000);
+    expect(parse({ UPSTREAM_TIMEOUT_MS: "50" }).ok).toBe(false);
+    expect(parse({ UPSTREAM_TIMEOUT_MS: "999999" }).ok).toBe(false);
+    expect(parse({ UPSTREAM_TIMEOUT_MS: "abc" }).ok).toBe(false);
+  });
 });
