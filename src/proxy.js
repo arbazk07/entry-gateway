@@ -20,19 +20,31 @@ const STRIP_RESPONSE = new Set([...HOP_BY_HOP, "server", "via", "x-powered-by", 
 // Response headers where an absolute upstream origin is rewritten to the gateway origin.
 const ORIGIN_REWRITE_HEADERS = ["link", "refresh", "content-security-policy", "content-security-policy-report-only"];
 
-export class ProxyError extends Error {}
+export class ProxyError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ProxyError";
+  }
+}
+
+export class BodyTooLargeError extends ProxyError {
+  constructor(message = "body too large") {
+    super(message);
+    this.name = "BodyTooLargeError";
+  }
+}
 
 /**
  * Enforce the body-size cap on bodies that do not declare a Content-Length (chunked uploads).
  * Declared lengths are already checked in index.js before we get here. The body keeps streaming;
- * nothing is buffered. If the cap is crossed the upstream request is aborted (visitor sees 502).
+ * nothing is buffered. If the cap is crossed the upstream request is aborted (visitor sees 413).
  */
 function limitBody(body, maxBytes) {
   let total = 0;
   return body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
       total += chunk.byteLength;
-      if (total > maxBytes) controller.error(new ProxyError("body too large"));
+      if (total > maxBytes) controller.error(new BodyTooLargeError("body too large"));
       else controller.enqueue(chunk);
     },
   }));

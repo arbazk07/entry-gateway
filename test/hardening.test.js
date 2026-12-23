@@ -93,14 +93,16 @@ describe("chunked (no Content-Length) request bodies", () => {
     expect(seen.length).toBe(50);
   });
 
-  it("are cut off when they exceed MAX_BODY_BYTES (generic 502, upstream never sees the full body)", async () => {
+  it("are cut off with 413 too_large when they exceed MAX_BODY_BYTES (upstream never sees the full body)", async () => {
     stubFetch(async (input) => { await input.arrayBuffer(); return new Response("ok"); });
     const env = makeEnv({ MAX_BODY_BYTES: "100" });
     const res = await call(req("/upload", {
       method: "POST", body: chunked(500), duplex: "half",
       headers: { cookie: await sessionCookie(), origin: GATEWAY, "content-type": "application/octet-stream" },
     }), env);
-    expect(res.status).toBe(502);
-    expect((await res.text()).toLowerCase()).not.toContain("secret-upstream");
+    expect(res.status).toBe(413);
+    const body = await res.json();
+    expect(body.error).toBe("too_large");
+    expect(JSON.stringify(body).toLowerCase()).not.toContain("secret-upstream");
   });
 });

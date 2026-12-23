@@ -1,7 +1,7 @@
 import { parseConfig } from "./config.js";
 import { createSessionToken, verifySessionToken, getSessionCookie, sessionSetCookie, clearSessionSetCookie } from "./session.js";
 import { verifyTurnstile } from "./turnstile.js";
-import { proxy } from "./proxy.js";
+import { proxy, BodyTooLargeError } from "./proxy.js";
 import { jsonResponse, errorResponse, isNavigation, LANDING_CSP, BASE_HEADERS } from "./responses.js";
 
 const PROXY_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
@@ -218,6 +218,9 @@ async function handle(request, env) {
   try {
     return await proxy(request, config, url, { websocket });
   } catch (err) {
+    if (err instanceof BodyTooLargeError || err?.cause instanceof BodyTooLargeError) {
+      return errorResponse(request, 413, "too_large");
+    }
     // Log only the error class: messages from fetch can contain the upstream hostname.
     console.error(`upstream failure: ${err?.name ?? "Error"}`);
     return errorResponse(request, 502, "upstream_unavailable");
